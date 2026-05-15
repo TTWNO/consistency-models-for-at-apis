@@ -10,6 +10,13 @@ This paper specifies the testing framework, consistency and atomicity issues, an
 
 ## [Introduction: hook, why a screen reader is slow for an unexpected reason, and what this paper is]
 
+Screen reader users do not have the same reliability that sighted users do of their computers.
+This is not just due to inaccessible content or applications, but even if those are written with strict compliance to all platform API standards and follow all best practices at every level—the platform API simply does not have enough TODO...
+
+In this paper, we will discuss AT-SPI2, the platform accessibility API on \*nix systems and its defeciencies from this perspective of state replication, and parity of features.
+
+TODO: turn into a formal paragraph; when an application freezes, blind people can not interact with an application _at all_ (with the program frozen, it can not respond to AT state requests) whereas the last rendered visual frame of the application stays there until the user is able to inspect the application even if it is busy doing other things.
+
 (~0.75 to 1 page)
 
 ## Background
@@ -66,7 +73,36 @@ But other issues began to surface: they seemed random at first, but over time a 
 
 (~1.5 to 2 pages total)
 
+### [Sub: sparse interfaces]
+
+Sparse interfaces like spreadsheet applications do not have special considerations and therefore it is very difficult to design ATs around their usage.
+When an AT queries something like the number of children of a table, it exposes _every possible cell_, not just the visually on-screen ones.
+This means that millions of elements get shared all at once, causing application, and even complete system, crashes due to memory overuse.
+This was fixed by simply rejecting a request for children elements of the spreadsheet table—hardly a solution to the fundamental problem.
+
+An API which can handle sparse interfaces with an underlying state plus overlay would solve these problems.
+For example, the API could expose a table with a given number of columns/rows, with row/column associated content at the end of the table definition.
+
+(xref. https://listarchives.libreoffice.org/global/accessibility/msg01148.html)
+
 ### [Sub: event ordering and asynchronous signals]
+
+Since the screen reader does not necessarily have a full view of the accessibility tree at any given time, follow-up requests for data are often made after an initial event fires.
+For example, a text-changed event in an ARIA-live region should make the screen reader say that text out loud (and if the aria-atomic attribute is used, then the screen reader should announce the entire text body).
+So an event comes in:
+
+0. The screen reader has no context about the content of the item. The content of the element is "hello"; the element is both aria-live and aria-atomic.
+1. Text changed event is sent (insert " world").
+2. The screen reader needs to check whether this is an aria-live region, and whether there is additional text in case of an aria-atomic region. It requests this information from the application.
+3. The application removes the element.
+4. The response from the application states "no element with this ID found".
+
+In this case, a text event on a particular region that should have been announced will not be.
+The user outcome is _inability to trust their screen reader will always do the right thing if timing is tight_.
+This doesn't just affect the user, but it extends beyond their realm into the developer realm; the developers have no reliable method of determining the state of the application they need to respond to.
+Depending on the order of operations 3 and 4, maybe the screen reader does get a proper response from the application, maybe it doesn't.
+
+This is in contrast to sighted users of a computer: while something which is on screen for one frame, then removed before they can response, is possible—they _are still able to see the frame once before it disappears_; AT users, in general, do not have this feature.
 
 (~0.5 page)
 
@@ -98,13 +134,37 @@ This violates both atomicity and consistency:
 
 ## [Reframing: AT-SPI as a replication channel, named in distributed-systems vocabulary]
 
+The fundamental issue AT APIs are trying to solve is giving an assistive technology is allowing software  _other than visual interfaces_ to read, understand, and execute actions on a UI's state.
+In distributed systems terms, AT APIs are a replication channel co-ordinating both 1) a _projected view_ of a UI's state in a standardized format and 2) a _write-only_ channel for requests to modify UI state.
+Without this specific model designed for specifically, the APIs are designed in such a way as to ignore what they really are: distributed state coordination.
+(Idk how to cite this exactly, but I've got 5 close friends in the industry who have validated this): most AT APIs come out of the traditions of UI event loops: event tick, send new state changes to the AT, and deal with any incoming requests made by the AT.
+This was done at a time before multi-processing was common for household computers and before asynchronous code was widespread—leading to what we say today.
+
 (~1 page)
 
 ## [What screen-reader research is missing: workload analysis, P99+ latency, qualitative work on user behavior at the tail]
 
+Latency-variable user behaviour studies (problem) as well as its solutions via studies on empirical workload and performance analysis have seldom been done in the area of screen readers (or ATs in general for that matter).
+Few studies, if any, consider the screen reader as a _system_ the way that _web servers_, _databases_, _networks_, or _kernel schedules_ are—whereby researchers can measure, understand, and develop optimized protocols and storage formats for their specific use case.
+Anecdotally, accessibility researchers often find the problem of little interest—it doesn't expose anything new _about accessibility_, it's a systems problem;
+systems and software engineering researchers are detached for a similar reason: due to the extremely small community of people it affects in comparison to web servers, databases or kernel schedulers, it's not worth their time.
+
+All the studies that have been done _in other fields_ for other software systems continue to be under-explored in the accessibility space.
+For those who have the technical skills, there are studies which would bring much needed technical scrutiny to a section of software often written by volunteers who don't have the same technical knowledge and skillsets needed to actualize this data.
+
 (~0.5 to 0.75 page, framed as a call to the community)
 
 ## [Reflection / conclusion: what an AT API would have to provide, hackathon as informal diary study if that material is in scope]
+
+Future accessibility APIs must consider three strategies that would mitigate the issues mentioned in this paper:
+
+- Atomicity: events whose logical structure are related should be sent in groups. (e.g., a text change notification for a child, along with the child node insertion; TODO on whether that is the right frame for atomicity?? very fine line re: consistency)
+- Consistency: if between two events, there is an invalid state of the accessibility tree exposed to an AT, group them together. All valid states, with any valid event, must lead to another valid state.
+- Sparse: handle sparse interfaces with overlay data. This allows applications like spreadsheet editors, or partial infill of large documents to occur without causing consistency issues.
+- TODO: replayable/transactional for debugging; _known good, even if previous_ state.
+
+An AT API that handles these concepts would unlock not just better subjective experiences for AT users but also _verification of reliability_ for screen readers as human-in-the-loop systems.
+It also opens the possibility of network-transparent ATs, including accessible screen sharing—with the current model, there simply is no way for a consistent view of the accessibility tree to be transmitted _within the same computer_, forget across the network.
 
 (~0.5 page)
 
