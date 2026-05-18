@@ -1,0 +1,10 @@
+@startuml
+participant "Screen Reader" as sr
+participant Application as app
+participant "AT API Thread" as aat
+
+app -> aat: Remove node *chd from *prt
+app -> app: delete(*chd)
+aat -> aat: deref *chd (now null), *prt (1)
+aat -> sr: Child null at index -1 from 1
+@enduml

@@ -1,0 +1,15 @@
+@startuml
+<style>
+root {
+	FontName: Arial
+}
+</style>
+participant "Screen Reader" as sr
+participant Application as app
+
+app -> sr: Remove "￼world" at index 5 to id 1
+sr -> app: What are the children of id 1?
+app -> sr: [2]
+app -> app: remove child 2 from parent 1
+app -> sr: child removed of 1: 2
+@enduml

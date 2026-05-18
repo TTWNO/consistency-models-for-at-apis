@@ -1,0 +1,17 @@
+@startuml
+<style>
+root {
+	FontName: Arial
+}
+</style>
+participant "Screen Reader" as sr
+participant Application as app
+
+app -> sr: Insert "hello" at index 0 to id 1
+app -> sr: Insert "<U+FFFC>world" at index 5 to id 1
+sr -> app: What child is at index 5 in id 1?
+app -> sr: Child does not exist.
+app -> app: insert child to id 1
+app -> sr: node added (2)
+app -> sr: child added of 1: 2
+@enduml

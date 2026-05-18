@@ -1,0 +1,9 @@
+@startuml
+participant "Screen Reader" as sr
+participant Application as app
+
+app --> sr: id 3 has been removed
+app --> app: add(3)
+sr --> app: getChildren()
+app --> sr: [1, 2, 3]
+@enduml

@@ -1,0 +1,9 @@
+@startuml
+participant "Screen Reader" as sr
+participant Application as app
+
+app -> sr: "Hello" was inserted at index 0 for id 1
+app -> app: delete(1)
+sr -> app: is element 1 an aria-live element?
+app -> sr: No such element: 1.
+@enduml
