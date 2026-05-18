@@ -71,9 +71,16 @@ But other issues began to surface: they seemed random at first, but over time a 
 
 ## [Failure modes we observed: the concrete bugs, one subsection per class]
 
+H started to observe failures of the cache: loading elements from other browser tabs showing up mid-page in another browser, text-embedded elements being spoken as "object replacement character", screen reader stack overflows, cache consistency issues and more.
+This experience lead him to begin asking questions deeper than screen reader design, into the design of AT APIs themselves.
+TODO... this is where the real problems started.
+
 (~1.5 to 2 pages total)
 
 ### [Sub: sparse interfaces]
+
+TODO fix as an additional issue
+(FORMAT: what the app does, how the screen reader responds, how it affects the users, the issue [from a ACI perspective], the solution [from a ACI perspective].)
 
 Sparse interfaces like spreadsheet applications do not have special considerations and therefore it is very difficult to design ATs around their usage.
 When an AT queries something like the number of children of a table, it exposes _every possible cell_, not just the visually on-screen ones.
@@ -88,42 +95,49 @@ For example, the API could expose a table with a given number of columns/rows, w
 ### [Sub: event ordering and asynchronous signals]
 
 Since the screen reader does not necessarily have a full view of the accessibility tree at any given time, follow-up requests for data are often made after an initial event fires.
-For example, a text-changed event in an ARIA-live region should make the screen reader say that text out loud (and if the aria-atomic attribute is used, then the screen reader should announce the entire text body).
-So an event comes in:
+For example, the following diagram shows a scenario where a text insertion signal is sent with the text "hello";
+next, the screen reader attempts to query the application to see if it is an aria-live or an aria-atomic region.
+Meanwhile the element is deleted from the application side;
+and finally, the response from the application is "there is no element" with that particular ID.
 
-0. The screen reader has no context about the content of the item. The content of the element is "hello"; the element is both aria-live and aria-atomic.
-1. Text changed event is sent (insert " world").
-2. The screen reader needs to check whether this is an aria-live region, and whether there is additional text in case of an aria-atomic region. It requests this information from the application.
-3. The application removes the element.
-4. The response from the application states "no element with this ID found".
+This means that application developers could do the right thing: create and insert text into an aria-live region.
+Screen reader developers can do the right thing: always query an application to see if text is within an aria-live region.
+But users will still hear the wrong information: since the screen reader is unable to determine the aria-live status of the text, it says nothing.
 
-In this case, a text event on a particular region that should have been announced will not be.
-The user outcome is _inability to trust their screen reader will always do the right thing if timing is tight_.
-This doesn't just affect the user, but it extends beyond their realm into the developer realm; the developers have no reliable method of determining the state of the application they need to respond to.
-Depending on the order of operations 3 and 4, maybe the screen reader does get a proper response from the application, maybe it doesn't.
-
-This is in contrast to sighted users of a computer: while something which is on screen for one frame, then removed before they can response, is possible—they _are still able to see the frame once before it disappears_; AT users, in general, do not have this feature.
+[@include `diag/no_inserted_live_region.puml`]
 
 (~0.5 page)
 
 ### [Sub: ID reuse and ghost deletes]
 
-TODO.
-
 Does not violate a property directly, but due to the data projection, the client may not even know if it is the same node or not, causing at best a cache invalidation followed by a full read.
-TODO: look into if this might be mitigated by NewAccessible/OldAccessible events.
 (~0.25 to 0.5 page)
 
 ### [Sub: sentinel index values from inside the browser pipeline]
 
-TODO.
+Some applications, especially Chrome, will send deletion events with invalid indecies and IDs.
+This happens due to the app-internal separation between the DOM tree and the accessibility tree projection over the AT API.
+The diagram below shows the internal wokrings of this issue;
+we were tempted to classify this as an application bug, but simply put, if the API trivially _allows_ an invalid state to be published, the API needs more work.
 
-This violates consistency, since presumably the application is able to delete the correct node on its own side, but the event has no information about its index or ID.
+[@include `diag/sentinal_index.puml`]
+
+This is how a ToC-ToU bug surfaces itself in the accessibility space.
+
 (~0.25 page)
 
 ### [Sub: text and child interleaving via OBJECT_REPLACEMENT_CHARACTER]
 
-TODO.
+Sharing text buffers in an extremely common operation done on commercial and open-source platforms for code sharing;
+generally, these systems will use CRDTs (Conflict-free Replicated Data Types) in order to resolve conflicts between two parties in a transactional system.
+AT-APIs face similar problems in coordinating multiple events related to text insertion/deletion with embedded objects.
+For example, if a text element were to have a section of bolded text, the AT API would expose the parent, the child, and set the **strong** role on the child such that a screen reader can announce "hello, begin strong, world, end strong" (or similar indication mechanism).
+
+However, AT APIs generally de-link the text and child modification events so that during very short time frames, it is possible to have an invalid view of the accessibility tree from a screen reader's perspective.
+The following two diagrams show scenarios where screen readers have invalid views of UI state in relation to embedded text objects:
+
+[@include `diag/text_interleaving_s1.puml`]
+[@include `diag/text_interleaving_s2.puml`]
 
 This violates both atomicity and consistency:
 
@@ -134,11 +148,14 @@ This violates both atomicity and consistency:
 
 ## [Reframing: AT-SPI as a replication channel, named in distributed-systems vocabulary]
 
-The fundamental issue AT APIs are trying to solve is giving an assistive technology is allowing software  _other than visual interfaces_ to read, understand, and execute actions on a UI's state.
+AT APIs are trying to solve a fundemental problem: _without the use of the visual mdoality_, communicate the UI state of the current application and allow modification of it.
 In distributed systems terms, AT APIs are a replication channel co-ordinating both 1) a _projected view_ of a UI's state in a standardized format and 2) a _write-only_ channel for requests to modify UI state.
-Without this specific model designed for specifically, the APIs are designed in such a way as to ignore what they really are: distributed state coordination.
-(Idk how to cite this exactly, but I've got 5 close friends in the industry who have validated this): most AT APIs come out of the traditions of UI event loops: event tick, send new state changes to the AT, and deal with any incoming requests made by the AT.
+Without designing with this model in mind, the APIs disregard what they really are: distributed state coordination channels.
+(Idk how to cite this exactly, but I've got 5 close friends in the industry who have validated this): Most AT APIs come out of the traditions of UI event loops: events tick forward a clock, send new state changes to the AT, and deal with any incoming requests made by the AT.
 This was done at a time before multi-processing was common for household computers and before asynchronous code was widespread—leading to what we say today.
+
+Modern distributed systems research has largely solvved many of the sub-problems involved in AT APIs: modifiying distributed trees in a transactional manner, duplicating projected views across thread/process/network boundaries, including sparse data.
+These techniques have made live-sharing code sessions that live in TODO.
 
 (~1 page)
 
@@ -147,10 +164,20 @@ This was done at a time before multi-processing was common for household compute
 Latency-variable user behaviour studies (problem) as well as its solutions via studies on empirical workload and performance analysis have seldom been done in the area of screen readers (or ATs in general for that matter).
 Few studies, if any, consider the screen reader as a _system_ the way that _web servers_, _databases_, _networks_, or _kernel schedules_ are—whereby researchers can measure, understand, and develop optimized protocols and storage formats for their specific use case.
 Anecdotally, accessibility researchers often find the problem of little interest—it doesn't expose anything new _about accessibility_, it's a systems problem;
-systems and software engineering researchers are detached for a similar reason: due to the extremely small community of people it affects in comparison to web servers, databases or kernel schedulers, it's not worth their time.
+systems and software engineering researchers are detached for a similar reason: due to the extremely small community of people it affects in comparison to web servers, databases or kernel schedulers, they determine it's not worth their time.
 
 All the studies that have been done _in other fields_ for other software systems continue to be under-explored in the accessibility space.
-For those who have the technical skills, there are studies which would bring much needed technical scrutiny to a section of software often written by volunteers who don't have the same technical knowledge and skillsets needed to actualize this data.
+For those who have the technical skills, it is imperative to create the tools, knowledge, and data that other fields have: workload analysis, performance trade-off comparisons, theoretical applications of DSA, reference implementation of ATs, compliance frameworks, and state-machine models.
+
+These studies, in relation to other accessibility work, will have an outsized impact on end-users in an indirect manner.
+
+1. App developers will be able to _verify compliance_ of an application. The stricter AT APIs become, the easier it is to find offending applications and run compliance suites against them.
+2. AT developers will be able to add _determinism_ as a feature of their ATs. This _vastly reduces the workload_ for bug replication, applying fixes, and confirming fixes.
+3. Local LLMs will be able to act like screen reader users. With access to a set of fundementals, LLMs would be able to evaluate interfaces purely as blind users, making manual testing of websites cheaper by finding problem areas quicker. (Without working about API bugs, hanging screen readers, etc.)
+4. AT users will _be able to trust their ATs  with certainty_ to tell them the truth. Bugs should be extremely rare, easy to fix, and quick to remediate.
+5. TODO
+
+All of this leads to better, cheaper accessibility _at all levels_: from the developer experience of applications, ATs to consumption by users, the ease of reporting, the swiftness of fixes.
 
 (~0.5 to 0.75 page, framed as a call to the community)
 
